@@ -37,7 +37,7 @@
 ### 1. 克隆仓库并安装依赖
 
 ```powershell
-git clone https://github.com/<你的用户名>/video-transcriber.git
+git clone https://github.com/ShanLinTan/video-transcriber.git
 cd video-transcriber
 
 python -m venv .venv
