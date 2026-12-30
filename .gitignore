@@ -1,0 +1,47 @@
+# Secrets & local configs
+api_config.local.json
+*.local.json
+config.yaml
+.env
+.env.*
+
+# Python virtualenvs & bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Large offline models & external binaries (download separately)
+models/
+tools/
+
+# User media, downloads & generated outputs
+media/
+downloads/
+*.mp4
+*.mkv
+*.mov
+*.m4v
+*.webm
+*.avi
+*.flv
+*.mp3
+*.wav
+*.m4a
+*.docx
+*.pdf
+*.gguf
+*.onnx
+*.bin
+*.tmp
+*.log
+
+# IDE & OS metadata
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

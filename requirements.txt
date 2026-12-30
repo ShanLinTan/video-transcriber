@@ -1,0 +1,10 @@
+faster-whisper>=1.2.1
+sherpa-onnx>=2.0.3
+onnxruntime>=1.24.0
+numpy>=2.2.0
+python-docx>=1.2.0
+lxml>=6.0.0
+pypinyin>=0.55.0
+yt-dlp>=2026.1.0
+playwright>=1.60.0
+pyyaml>=6.0.0
