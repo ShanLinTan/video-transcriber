@@ -34,27 +34,50 @@
 
 ## 快速开始
 
-### 1. 克隆仓库并安装依赖
+### 0. 需要下载与准备的东西一览
+
+由于离线语音模型（约 2.6 GB）与 FFmpeg 超过 GitHub 单文件限制，未随源码打包，使用前请先准备以下组件：
+
+| 组件 | 是否必需 | 大小 | 下载来源与方式 | 放置位置 / 配置方式 |
+|---|---|---|---|---|
+| **Python 3.12**（64 位） | 必需 | ~25 MB | [python.org](https://www.python.org/downloads/)（安装时勾选 `Add python.exe to PATH`） | 安装到系统即可 |
+| **FFmpeg** | 必需 | ~100 MB | PowerShell 运行 `winget install Gyan.FFmpeg`，或到 [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) 下载 `essentials` 压缩包 | 加入系统 `PATH`，或把 `ffmpeg.exe`、`ffprobe.exe` 放到 `tools/ffmpeg/bin/` |
+| **faster-whisper-base** | 必需 | ~140 MB | [Hugging Face](https://huggingface.co/Systran/faster-whisper-base)（国内可将域名换为 `hf-mirror.com`）下载 `config.json`、`model.bin`、`tokenizer.json`、`vocabulary.txt` | 放入 `models/faster-whisper-base/` |
+| **paraformer-zh-small** | 必需 | ~78 MB | [sherpa-onnx Releases](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) 下载 `sherpa-onnx-paraformer-zh-small-*.tar.bz2`，解压出 `model.int8.onnx`、`tokens.txt` | 放入 `models/paraformer-zh-small/` |
+| **Qwen3-ASR 1.7B 权重** | 推荐（主力双语精听） | ~2.4 GB | [Hugging Face](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)（国内可用 `hf-mirror.com`）下载 `Qwen3-ASR-1.7B-Q8_0.gguf` 与 `mmproj-Qwen3-ASR-1.7B-Q8_0.gguf` | 放入 `models/qwen3-asr-1.7b/` |
+| **llama.cpp 运行器** | 推荐（配合 1.7B 使用） | ~50 MB | [llama.cpp Releases](https://github.com/ggml-org/llama.cpp/releases)（已实测 `b13739`）下载 Windows x64 Vulkan 版压缩包（`bin-win-vulkan-x64.zip`） | 将 `llama-cli.exe` 及压缩包内全部 `.dll` 解压到 `models/qwen3-asr-1.7b/vk/` |
+| **DeepSeek API Key** | **可选**（需用户自行提供，否则无法使用 AI 重点整理） | — | 到 [DeepSeek 开放平台](https://platform.deepseek.com/) 自行注册并创建 API Key（费用由用户自身账户承担） | 打开软件点右上角「**API 设置**」粘贴保存 |
+
+> **说明**：
+> - **DeepSeek API Key 需用户自行提供**，仓库内不包含任何 API 密钥；**未填写 API Key 时无法使用「一键整理重点」生成 Word**，但不影响前面「视频下载 + 离线转文字」100% 免费本地使用。
+> - 视频画面 OCR 直接调用 Windows 10/11 系统自带离线组件，**无需额外下载**。
+
+---
+
+### 1. 获取源码并安装依赖
+
+不会使用 Git 可直接点仓库页面右上角绿色 **Code → Download ZIP** 下载并解压；使用 Git 则执行：
 
 ```powershell
 git clone https://github.com/ShanLinTan/video-transcriber.git
 cd video-transcriber
 
 python -m venv .venv
+# 安装依赖（国内可加上 -i https://pypi.tuna.tsinghua.edu.cn/simple 加速）
 .\.venv\Scripts\pip.exe install -r requirements.txt
 # 如需在 Windows Python 3.12 上精确复现锁定版本：
 # .\.venv\Scripts\pip.exe install --require-hashes -r requirements.lock.txt
 ```
 
-如需使用抖音链接下载，还需确保本机已安装 Chrome 或执行 Playwright 浏览器安装：
+如需下载抖音公开视频链接，请确保本机已安装 Chrome，或运行一次：
 
 ```powershell
 .\.venv\Scripts\playwright.exe install chromium
 ```
 
-### 2. 准备 FFmpeg 与离线语音模型
+### 2. 核对目录结构并自检
 
-由于离线模型（约 2.6 GB）与 FFmpeg 二进制文件超过 GitHub 单文件限制，未随仓库打包，请按下方目录结构放置（FFmpeg 也可直接安装到系统 `PATH`，如 `winget install Gyan.FFmpeg`）：
+将上表下载的 FFmpeg 与离线模型按如下结构放好：
 
 ```text
 video-transcriber/
@@ -63,24 +86,26 @@ video-transcriber/
 │     ├─ ffmpeg.exe
 │     └─ ffprobe.exe
 └─ models/
-   ├─ faster-whisper-base/          # Systran/faster-whisper-base (CTranslate2 格式)
+   ├─ faster-whisper-base/
    │  ├─ config.json
    │  ├─ model.bin
    │  └─ tokenizer.json
-   ├─ paraformer-zh-small/          # sherpa-onnx-paraformer-zh-small (int8)
+   ├─ paraformer-zh-small/
    │  ├─ model.int8.onnx
    │  └─ tokens.txt
-   └─ qwen3-asr-1.7b/               # Qwen3-ASR 1.7B GGUF + llama.cpp Vulkan
+   └─ qwen3-asr-1.7b/
       ├─ Qwen3-ASR-1.7B-Q8_0.gguf
       ├─ mmproj-Qwen3-ASR-1.7B-Q8_0.gguf
       └─ vk/
-         └─ llama-cli.exe           # llama.cpp Windows Vulkan x64 构建及配套 DLL
+         ├─ llama-cli.exe
+         └─ *.dll                    # 压缩包内配套 DLL 一并放入
 ```
 
-> 放置完成后，可运行自检脚本确认依赖是否齐全：
-> ```powershell
-> .\.venv\Scripts\python.exe scripts\check_setup.py
-> ```
+放置完成后运行自检脚本，全部显示 `[OK]` 即可启动：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\check_setup.py
+```
 
 ### 3. 启动桌面软件
 
@@ -89,6 +114,9 @@ video-transcriber/
 ```powershell
 .\.venv\Scripts\pythonw.exe -E -B media_app.py
 ```
+
+- **离线转文字**：粘贴抖音/B 站公开链接或导入本地视频 → 点「开始处理」，结果保存在 `media/` 下的视频/音频/文字目录。
+- **AI 重点整理（可选）**：点右上角「API 设置」填入自己的 DeepSeek API Key → 点左下角「一键整理重点」，自动导出 Word 至 `media/重点文档/`。
 
 ### 4. 运行离线单元测试
 
