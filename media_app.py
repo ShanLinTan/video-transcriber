@@ -2,6 +2,7 @@
 
 import ctypes
 from ctypes import wintypes
+import io
 import os
 import queue
 from pathlib import Path
@@ -10,6 +11,7 @@ import threading
 import tkinter as tk
 from datetime import timedelta
 from tkinter.scrolledtext import ScrolledText
+import wave
 import transcript_organizer as ai
 from tkinter import filedialog, messagebox, ttk
 
@@ -26,6 +28,51 @@ ACCENT = "#2059bc"
 ACCENT_HOVER = "#164baf"
 LINE = "#d6e0ed"
 FONT = "Microsoft YaHei UI"
+
+
+_WINMM = None
+_SND_ASYNC = 0x0001
+_SND_NODEFAULT = 0x0002
+_SND_MEMORY = 0x0004
+
+
+def _get_winmm():
+    global _WINMM
+    if _WINMM is None:
+        dll = ctypes.WinDLL("winmm")
+        dll.PlaySoundW.argtypes = [wintypes.LPCVOID, wintypes.HMODULE, wintypes.DWORD]
+        dll.PlaySoundW.restype = wintypes.BOOL
+        _WINMM = dll
+    return _WINMM
+
+
+def _build_wav_bytes(pcm_bytes, sample_rate=16000):
+    """Wrap raw 16-bit mono PCM bytes into a valid RIFF WAV with exact chunk sizes."""
+    if not pcm_bytes:
+        return b""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(pcm_bytes)
+    return buf.getvalue()
+
+
+def _winmm_play_wav(wav_bytes):
+    """Play a valid RIFF WAV buffer asynchronously from memory via WinMM (no temp file)."""
+    cbuf = ctypes.create_string_buffer(wav_bytes)
+    ok = _get_winmm().PlaySoundW(
+        ctypes.byref(cbuf), None, _SND_MEMORY | _SND_ASYNC | _SND_NODEFAULT
+    )
+    if not ok:
+        raise RuntimeError("PlaySoundW failed")
+    return cbuf
+
+
+def _winmm_stop_wav():
+    if os.name == "nt":
+        _get_winmm().PlaySoundW(None, None, 0)
 
 
 def copied_files(window_handle):
@@ -544,8 +591,7 @@ class VideoTranscriber:
             self._preview_proc = None
             if os.name == "nt":
                 try:
-                    import winsound
-                    winsound.PlaySound(None, 0)
+                    _winmm_stop_wav()
                 except Exception:
                     pass
             self._preview_wav = None
@@ -588,7 +634,7 @@ class VideoTranscriber:
                 str(ffmpeg), "-nostdin", "-hide_banner", "-v", "error",
                 "-ss", f"{clip_start:.3f}", "-i", str(source),
                 "-t", f"{duration:.3f}", "-vn", "-ac", "1", "-ar", "16000",
-                "-f", "wav", "pipe:1",
+                "-f", "s16le", "pipe:1",
             ]
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             proc = None
@@ -600,7 +646,7 @@ class VideoTranscriber:
                         proc.kill()
                         return
                     self._preview_proc = proc
-                wav_bytes, _ = proc.communicate(timeout=20)
+                pcm_bytes, _ = proc.communicate(timeout=20)
             except Exception:
                 if proc is not None:
                     try:
@@ -621,14 +667,13 @@ class VideoTranscriber:
             with self._preview_lock:
                 if self._preview_token != token:
                     return
-                if proc.returncode != 0 or not wav_bytes or not wav_bytes.startswith(b"RIFF"):
+                if proc.returncode != 0 or not pcm_bytes:
                     self.events.put(("preview_status", (status_var, "")))
                     self.events.put(("preview_error", "无法解码该时间段的音频，请点击「打开本次音频」回听。"))
                     return
+                wav_bytes = pcm_bytes if pcm_bytes.startswith(b"RIFF") else _build_wav_bytes(pcm_bytes)
                 try:
-                    import winsound
-                    self._preview_wav = wav_bytes
-                    winsound.PlaySound(wav_bytes, winsound.SND_MEMORY | winsound.SND_ASYNC)
+                    self._preview_wav = _winmm_play_wav(wav_bytes)
                 except Exception:
                     self._preview_wav = None
                     self.events.put(("preview_status", (status_var, "")))

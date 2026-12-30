@@ -130,6 +130,17 @@ class ReleaseSmokeTests(unittest.TestCase):
             name = de._build_dest_name(deep, "超长标题" * 40, 1)
             self.assertLessEqual(len(str(deep.resolve() / name)) + 4, de.MAX_SAFE_PATH)
 
+    def test_in_memory_wav_builder_and_winmm_preview(self):
+        import os
+        import media_app
+        wav = media_app._build_wav_bytes(b"\x00\x00" * 3200)
+        self.assertTrue(wav.startswith(b"RIFF"))
+        self.assertEqual(int.from_bytes(wav[4:8], "little"), len(wav) - 8)
+        if os.name == "nt":
+            cbuf = media_app._winmm_play_wav(wav)
+            self.assertIsNotNone(cbuf)
+            media_app._winmm_stop_wav()
+
 
 if __name__ == "__main__":
     unittest.main()
